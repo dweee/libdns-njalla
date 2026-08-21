@@ -1,0 +1,6 @@
+# Test binaries and coverage output
+*.test
+coverage.out
+
+# Local credentials for the conformance suite
+.env

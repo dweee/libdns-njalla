@@ -2,1409 +2,430 @@ package njalla
 
 import (
 	"net/netip"
+	"reflect"
 	"testing"
 	"time"
 
 	"github.com/libdns/libdns"
 )
 
-func TestNjallaRecordToLibdns_ARecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "test-id",
-		Domain:  "example.com",
-		Type:    "A",
-		Name:    "test",
-		Content: "192.0.2.1",
-		TTL:     3600,
-	}
-
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	addr, ok := result.(libdns.Address)
-	if !ok {
-		t.Fatalf("Expected libdns.Address, got %T", result)
-	}
-
-	if addr.Name != "test" {
-		t.Errorf("Expected name 'test', got %s", addr.Name)
-	}
-
-	if addr.TTL != time.Hour {
-		t.Errorf("Expected TTL 1h, got %v", addr.TTL)
-	}
-
-	expectedIP := netip.MustParseAddr("192.0.2.1")
-	if addr.IP != expectedIP {
-		t.Errorf("Expected IP %v, got %v", expectedIP, addr.IP)
-	}
-
-	pd, ok := addr.ProviderData.(map[string]string)
-	if !ok {
-		t.Fatal("Expected ProviderData to be map[string]string")
-	}
-
-	if pd["id"] != "test-id" {
-		t.Errorf("Expected ID 'test-id', got %s", pd["id"])
-	}
-}
-
-func TestNjallaRecordToLibdns_AAAARecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "test-id",
-		Domain:  "example.com",
-		Type:    "AAAA",
-		Name:    "test",
-		Content: "2001:db8::1",
-		TTL:     3600,
-	}
-
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	addr, ok := result.(libdns.Address)
-	if !ok {
-		t.Fatalf("Expected libdns.Address, got %T", result)
-	}
-
-	expectedIP := netip.MustParseAddr("2001:db8::1")
-	if addr.IP != expectedIP {
-		t.Errorf("Expected IP %v, got %v", expectedIP, addr.IP)
-	}
-}
-
-func TestNjallaRecordToLibdns_CNAMERecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "test-id",
-		Domain:  "example.com",
-		Type:    "CNAME",
-		Name:    "www",
-		Content: "example.com",
-		TTL:     1800,
-	}
-
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	cname, ok := result.(libdns.CNAME)
-	if !ok {
-		t.Fatalf("Expected libdns.CNAME, got %T", result)
-	}
-
-	if cname.Name != "www" {
-		t.Errorf("Expected name 'www', got %s", cname.Name)
-	}
-
-	if cname.Target != "example.com" {
-		t.Errorf("Expected target 'example.com', got %s", cname.Target)
-	}
-
-	if cname.TTL != 30*time.Minute {
-		t.Errorf("Expected TTL 30m, got %v", cname.TTL)
-	}
-
-	pd, ok := cname.ProviderData.(map[string]string)
-	if !ok {
-		t.Fatal("Expected ProviderData to be map[string]string")
-	}
-
-	if pd["id"] != "test-id" {
-		t.Errorf("Expected ID 'test-id', got %s", pd["id"])
-	}
-}
-
-func TestNjallaRecordToLibdns_TXTRecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "test-id",
-		Domain:  "example.com",
-		Type:    "TXT",
-		Name:    "_dmarc",
-		Content: "v=DMARC1; p=none",
-		TTL:     7200,
-	}
-
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	txt, ok := result.(libdns.TXT)
-	if !ok {
-		t.Fatalf("Expected libdns.TXT, got %T", result)
-	}
-
-	if txt.Name != "_dmarc" {
-		t.Errorf("Expected name '_dmarc', got %s", txt.Name)
-	}
-
-	if txt.Text != "v=DMARC1; p=none" {
-		t.Errorf("Expected text 'v=DMARC1; p=none', got %s", txt.Text)
-	}
-
-	if txt.TTL != 2*time.Hour {
-		t.Errorf("Expected TTL 2h, got %v", txt.TTL)
-	}
-}
-
-func TestNjallaRecordToLibdns_MXRecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "test-id",
-		Domain:  "example.com",
-		Type:    "MX",
-		Name:    "@",
-		Content: "mail.example.com",
-		TTL:     3600,
-		Prio:    10,
-	}
-
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	mx, ok := result.(libdns.MX)
-	if !ok {
-		t.Fatalf("Expected libdns.MX, got %T", result)
-	}
-
-	if mx.Name != "@" {
-		t.Errorf("Expected name '@', got %s", mx.Name)
-	}
-
-	if mx.Target != "mail.example.com" {
-		t.Errorf("Expected target 'mail.example.com', got %s", mx.Target)
-	}
-
-	if mx.Preference != 10 {
-		t.Errorf("Expected preference 10, got %d", mx.Preference)
-	}
-
-	if mx.TTL != time.Hour {
-		t.Errorf("Expected TTL 1h, got %v", mx.TTL)
-	}
-}
-
-func TestNjallaRecordToLibdns_SRVRecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "test-id",
-		Domain:  "example.com",
-		Type:    "SRV",
-		Name:    "_sip._tcp",
-		Content: "sip.example.com",
-		TTL:     3600,
-		Prio:    10,
-		Weight:  20,
-		Port:    5060,
-	}
-
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	srv, ok := result.(libdns.SRV)
-	if !ok {
-		t.Fatalf("Expected libdns.SRV, got %T", result)
-	}
-
-	if srv.Name != "_sip._tcp" {
-		t.Errorf("Expected name '_sip._tcp', got %s", srv.Name)
-	}
-
-	if srv.Target != "sip.example.com" {
-		t.Errorf("Expected target 'sip.example.com', got %s", srv.Target)
-	}
-
-	if srv.Priority != 10 {
-		t.Errorf("Expected priority 10, got %d", srv.Priority)
-	}
-
-	if srv.Weight != 20 {
-		t.Errorf("Expected weight 20, got %d", srv.Weight)
-	}
-
-	if srv.Port != 5060 {
-		t.Errorf("Expected port 5060, got %d", srv.Port)
-	}
-}
-
-func TestNjallaRecordToLibdns_GenericRecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "test-id",
-		Domain:  "example.com",
-		Type:    "NS",
-		Name:    "@",
-		Content: "ns1.example.com",
-		TTL:     86400,
-	}
-
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	rr, ok := result.(libdns.RR)
-	if !ok {
-		t.Fatalf("Expected libdns.RR, got %T", result)
-	}
-
-	if rr.Name != "@" {
-		t.Errorf("Expected name '@', got %s", rr.Name)
-	}
-
-	if rr.Type != "NS" {
-		t.Errorf("Expected type 'NS', got %s", rr.Type)
-	}
-
-	if rr.Data != "ns1.example.com" {
-		t.Errorf("Expected data 'ns1.example.com', got %s", rr.Data)
-	}
-
-	if rr.TTL != 24*time.Hour {
-		t.Errorf("Expected TTL 24h, got %v", rr.TTL)
-	}
-}
-
-func TestNjallaRecordToLibdns_InvalidARecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "test-id",
-		Domain:  "example.com",
-		Type:    "A",
-		Name:    "test",
-		Content: "invalid-ip",
-		TTL:     3600,
-	}
-
-	_, err := njallaRecordToLibdns(record)
-	if err == nil {
-		t.Fatal("Expected error for invalid A record IP")
-	}
-
-	expectedMsg := "invalid A record IP address"
-	if !containsString(err.Error(), expectedMsg) {
-		t.Errorf("Expected error to contain %q, got %q", expectedMsg, err.Error())
-	}
-}
-
-func TestNjallaRecordToLibdns_InvalidAAAARecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "test-id",
-		Domain:  "example.com",
-		Type:    "AAAA",
-		Name:    "test",
-		Content: "invalid-ipv6",
-		TTL:     3600,
-	}
-
-	_, err := njallaRecordToLibdns(record)
-	if err == nil {
-		t.Fatal("Expected error for invalid AAAA record IP")
-	}
-
-	expectedMsg := "invalid AAAA record IP address"
-	if !containsString(err.Error(), expectedMsg) {
-		t.Errorf("Expected error to contain %q, got %q", expectedMsg, err.Error())
-	}
-}
-
-func TestLibdnsRecordToNjalla_ARecord(t *testing.T) {
-	record := libdns.Address{
-		Name: "test",
-		TTL:  time.Hour,
-		IP:   netip.MustParseAddr("192.0.2.1"),
-		ProviderData: map[string]string{
-			"id": "test-id",
+// TestNjallaRecordToLibdnsRoundTrip converts a Njalla record to libdns and
+// back, asserting that nothing is lost or silently rewritten. The fixtures
+// mirror what the live API returns for each type.
+func TestNjallaRecordToLibdnsRoundTrip(t *testing.T) {
+	cases := []struct {
+		name string
+		in   njallaRecord
+		// wantType is the libdns concrete type expected on the way out.
+		wantType any
+		// wantRRType is the RR type the record reports, which for HTTPS and
+		// SVCB is derived from the ServiceBinding scheme.
+		wantRRType string
+	}{
+		{
+			name:       "A",
+			in:         njallaRecord{ID: "1", Type: "A", Name: "www", Content: "192.0.2.1", TTL: intPtr(3600)},
+			wantType:   libdns.Address{},
+			wantRRType: "A",
+		},
+		{
+			name:       "AAAA",
+			in:         njallaRecord{ID: "2", Type: "AAAA", Name: "www", Content: "2001:db8::1", TTL: intPtr(3600)},
+			wantType:   libdns.Address{},
+			wantRRType: "AAAA",
+		},
+		{
+			name:       "CNAME keeps trailing dot",
+			in:         njallaRecord{ID: "3", Type: "CNAME", Name: "www", Content: "target.example.com.", TTL: intPtr(3600)},
+			wantType:   libdns.CNAME{},
+			wantRRType: "CNAME",
+		},
+		{
+			name:       "CNAME without trailing dot is not given one",
+			in:         njallaRecord{ID: "4", Type: "CNAME", Name: "www", Content: "target.example.com", TTL: intPtr(3600)},
+			wantType:   libdns.CNAME{},
+			wantRRType: "CNAME",
+		},
+		{
+			name:       "TXT",
+			in:         njallaRecord{ID: "5", Type: "TXT", Name: "@", Content: "v=spf1 -all", TTL: intPtr(300)},
+			wantType:   libdns.TXT{},
+			wantRRType: "TXT",
+		},
+		{
+			name:       "MX",
+			in:         njallaRecord{ID: "6", Type: "MX", Name: "@", Content: "mail.example.com.", TTL: intPtr(3600), Prio: intPtr(10)},
+			wantType:   libdns.MX{},
+			wantRRType: "MX",
+		},
+		{
+			name: "SRV",
+			in: njallaRecord{ID: "7", Type: "SRV", Name: "_sip._tcp", Content: "srv.example.com.",
+				TTL: intPtr(3600), Prio: intPtr(10), Weight: intPtr(5), Port: intPtr(5060)},
+			wantType:   libdns.SRV{},
+			wantRRType: "SRV",
+		},
+		{
+			name: "SRV with zero priority weight and port",
+			in: njallaRecord{ID: "8", Type: "SRV", Name: "_sip._tcp", Content: "srv.example.com.",
+				TTL: intPtr(3600), Prio: intPtr(0), Weight: intPtr(0), Port: intPtr(0)},
+			wantType:   libdns.SRV{},
+			wantRRType: "SRV",
+		},
+		{
+			name: "HTTPS",
+			in: njallaRecord{ID: "9", Type: "HTTPS", Name: "@", Content: "", TTL: intPtr(10800),
+				Prio: intPtr(1), Target: "svc.example.com.", Value: "alpn=h2"},
+			wantType:   libdns.ServiceBinding{},
+			wantRRType: "HTTPS",
+		},
+		{
+			name: "SVCB stays SVCB",
+			in: njallaRecord{ID: "10", Type: "SVCB", Name: "_dns.example", Content: "", TTL: intPtr(10800),
+				Prio: intPtr(1), Target: "svc.example.com.", Value: "alpn=dot"},
+			wantType:   libdns.ServiceBinding{},
+			wantRRType: "SVCB",
+		},
+		{
+			name:       "NS",
+			in:         njallaRecord{ID: "11", Type: "NS", Name: "sub", Content: "ns1.example.com.", TTL: intPtr(3600)},
+			wantType:   libdns.NS{},
+			wantRRType: "NS",
+		},
+		{
+			name:       "CAA",
+			in:         njallaRecord{ID: "12", Type: "CAA", Name: "@", Content: `0 issue "letsencrypt.org"`, TTL: intPtr(3600)},
+			wantType:   libdns.CAA{},
+			wantRRType: "CAA",
 		},
 	}
 
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := njallaRecordToLibdns(tc.in)
+			if err != nil {
+				t.Fatalf("njallaRecordToLibdns: %v", err)
+			}
+			if reflect.TypeOf(got) != reflect.TypeOf(tc.wantType) {
+				t.Fatalf("got %T, want %T", got, tc.wantType)
+			}
+			if rrType := got.RR().Type; rrType != tc.wantRRType {
+				t.Errorf("RR type = %q, want %q", rrType, tc.wantRRType)
+			}
+			if id := recordID(got); id != tc.in.ID {
+				t.Errorf("record ID = %q, want %q", id, tc.in.ID)
+			}
 
-	if result.ID != "test-id" {
-		t.Errorf("Expected ID 'test-id', got %s", result.ID)
-	}
-
-	if result.Domain != "example.com" {
-		t.Errorf("Expected domain 'example.com', got %s", result.Domain)
-	}
-
-	if result.Type != "A" {
-		t.Errorf("Expected type 'A', got %s", result.Type)
-	}
-
-	if result.Name != "test" {
-		t.Errorf("Expected name 'test', got %s", result.Name)
-	}
-
-	if result.Content != "192.0.2.1" {
-		t.Errorf("Expected content '192.0.2.1', got %s", result.Content)
-	}
-
-	if result.TTL != 3600 {
-		t.Errorf("Expected TTL 3600, got %d", result.TTL)
-	}
-}
-
-func TestLibdnsRecordToNjalla_AAAARecord(t *testing.T) {
-	record := libdns.Address{
-		Name: "test",
-		TTL:  time.Hour,
-		IP:   netip.MustParseAddr("2001:db8::1"),
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.Type != "AAAA" {
-		t.Errorf("Expected type 'AAAA', got %s", result.Type)
-	}
-
-	if result.Content != "2001:db8::1" {
-		t.Errorf("Expected content '2001:db8::1', got %s", result.Content)
-	}
-}
-
-func TestLibdnsRecordToNjalla_CNAMERecord(t *testing.T) {
-	record := libdns.CNAME{
-		Name:   "www",
-		TTL:    30 * time.Minute,
-		Target: "example.com",
-		ProviderData: map[string]string{
-			"id": "cname-id",
-		},
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.ID != "cname-id" {
-		t.Errorf("Expected ID 'cname-id', got %s", result.ID)
-	}
-
-	if result.Type != "CNAME" {
-		t.Errorf("Expected type 'CNAME', got %s", result.Type)
-	}
-
-	if result.Name != "www" {
-		t.Errorf("Expected name 'www', got %s", result.Name)
-	}
-
-	if result.Content != "example.com" {
-		t.Errorf("Expected content 'example.com', got %s", result.Content)
-	}
-
-	if result.TTL != 1800 {
-		t.Errorf("Expected TTL 1800, got %d", result.TTL)
+			back, err := libdnsRecordToNjalla(got, "example.com")
+			if err != nil {
+				t.Fatalf("libdnsRecordToNjalla: %v", err)
+			}
+			if back.Type != tc.in.Type {
+				t.Errorf("type round-trip: %q -> %q", tc.in.Type, back.Type)
+			}
+			if back.Name != tc.in.Name {
+				t.Errorf("name round-trip: %q -> %q", tc.in.Name, back.Name)
+			}
+			if back.Content != tc.in.Content {
+				t.Errorf("content round-trip: %q -> %q", tc.in.Content, back.Content)
+			}
+			if back.Target != tc.in.Target {
+				t.Errorf("target round-trip: %q -> %q", tc.in.Target, back.Target)
+			}
+			if back.Value != tc.in.Value {
+				t.Errorf("value round-trip: %q -> %q", tc.in.Value, back.Value)
+			}
+			for label, pair := range map[string][2]*int{
+				"prio":   {tc.in.Prio, back.Prio},
+				"weight": {tc.in.Weight, back.Weight},
+				"port":   {tc.in.Port, back.Port},
+			} {
+				if pair[0] == nil {
+					continue
+				}
+				if pair[1] == nil {
+					t.Errorf("%s round-trip: %d -> omitted", label, *pair[0])
+					continue
+				}
+				if *pair[0] != *pair[1] {
+					t.Errorf("%s round-trip: %d -> %d", label, *pair[0], *pair[1])
+				}
+			}
+		})
 	}
 }
 
-func TestLibdnsRecordToNjalla_TXTRecord(t *testing.T) {
-	record := libdns.TXT{
-		Name: "_dmarc",
-		TTL:  2 * time.Hour,
-		Text: "v=DMARC1; p=none",
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.Type != "TXT" {
-		t.Errorf("Expected type 'TXT', got %s", result.Type)
-	}
-
-	if result.Name != "_dmarc" {
-		t.Errorf("Expected name '_dmarc', got %s", result.Name)
-	}
-
-	if result.Content != "v=DMARC1; p=none" {
-		t.Errorf("Expected content 'v=DMARC1; p=none', got %s", result.Content)
-	}
-
-	if result.TTL != 7200 {
-		t.Errorf("Expected TTL 7200, got %d", result.TTL)
+// Njalla has proprietary pseudo-types with no DNS equivalent. They must not
+// cause an error, and are best represented as the opaque RR.
+func TestNjallaProprietaryTypesBecomeOpaqueRR(t *testing.T) {
+	for _, rec := range []njallaRecord{
+		{ID: "1", Type: "Redirect", Name: "@", Content: "https://example.org", TTL: nil, Prio: intPtr(302)},
+		{ID: "2", Type: "Dynamic", Name: "home", Content: "192.0.2.1", TTL: intPtr(300)},
+	} {
+		got, err := njallaRecordToLibdns(rec)
+		if err != nil {
+			t.Fatalf("%s: %v", rec.Type, err)
+		}
+		if _, ok := got.(libdns.RR); !ok {
+			t.Errorf("%s: got %T, want libdns.RR", rec.Type, got)
+		}
+		if got.RR().Type != rec.Type {
+			t.Errorf("%s: type = %q", rec.Type, got.RR().Type)
+		}
 	}
 }
 
-func TestLibdnsRecordToNjalla_MXRecord(t *testing.T) {
-	record := libdns.MX{
-		Name:       "@",
-		TTL:        time.Hour,
-		Preference: 10,
-		Target:     "mail.example.com",
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
+// A null ttl must decode to a zero duration rather than failing.
+func TestNullTTLDecodes(t *testing.T) {
+	got, err := njallaRecordToLibdns(njallaRecord{
+		ID: "1", Type: "Redirect", Name: "@", Content: "https://example.org", TTL: nil,
+	})
 	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
+		t.Fatalf("njallaRecordToLibdns: %v", err)
 	}
-
-	if result.Type != "MX" {
-		t.Errorf("Expected type 'MX', got %s", result.Type)
-	}
-
-	if result.Name != "@" {
-		t.Errorf("Expected name '@', got %s", result.Name)
-	}
-
-	if result.Content != "mail.example.com" {
-		t.Errorf("Expected content 'mail.example.com', got %s", result.Content)
-	}
-
-	if result.Prio != 10 {
-		t.Errorf("Expected prio 10, got %d", result.Prio)
+	if ttl := got.RR().TTL; ttl != 0 {
+		t.Errorf("TTL = %v, want 0", ttl)
 	}
 }
 
-func TestLibdnsRecordToNjalla_SRVRecord(t *testing.T) {
-	record := libdns.SRV{
-		Name:     "_sip._tcp",
-		TTL:      time.Hour,
-		Priority: 10,
-		Weight:   20,
-		Port:     5060,
-		Target:   "sip.example.com",
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.Type != "SRV" {
-		t.Errorf("Expected type 'SRV', got %s", result.Type)
-	}
-
-	if result.Name != "_sip._tcp" {
-		t.Errorf("Expected name '_sip._tcp', got %s", result.Name)
-	}
-
-	if result.Content != "sip.example.com" {
-		t.Errorf("Expected content 'sip.example.com', got %s", result.Content)
-	}
-
-	if result.Prio != 10 {
-		t.Errorf("Expected prio 10, got %d", result.Prio)
-	}
-
-	if result.Weight != 20 {
-		t.Errorf("Expected weight 20, got %d", result.Weight)
-	}
-
-	if result.Port != 5060 {
-		t.Errorf("Expected port 5060, got %d", result.Port)
-	}
-}
-
-func TestLibdnsRecordToNjalla_RRRecord(t *testing.T) {
-	record := libdns.RR{
-		Name: "@",
-		TTL:  24 * time.Hour,
-		Type: "NS",
-		Data: "ns1.example.com",
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.Type != "NS" {
-		t.Errorf("Expected type 'NS', got %s", result.Type)
-	}
-
-	if result.Name != "@" {
-		t.Errorf("Expected name '@', got %s", result.Name)
-	}
-
-	if result.Content != "ns1.example.com" {
-		t.Errorf("Expected content 'ns1.example.com', got %s", result.Content)
-	}
-
-	if result.TTL != 86400 {
-		t.Errorf("Expected TTL 86400, got %d", result.TTL)
-	}
-}
-
-func TestLibdnsRecordToNjalla_RelativeName(t *testing.T) {
-	tests := []struct {
+func TestLibdnsRecordToNjallaNameHandling(t *testing.T) {
+	cases := []struct {
 		name     string
 		record   libdns.Record
 		zone     string
-		expected string
+		wantName string
 	}{
-		{
-			name: "absolute name with zone",
-			record: libdns.Address{
-				Name: "test.example.com.",
-				IP:   netip.MustParseAddr("192.0.2.1"),
-			},
-			zone:     "example.com",
-			expected: "test",
-		},
-		{
-			name: "relative name",
-			record: libdns.Address{
-				Name: "test",
-				IP:   netip.MustParseAddr("192.0.2.1"),
-			},
-			zone:     "example.com",
-			expected: "test",
-		},
-		{
-			name: "root record",
-			record: libdns.Address{
-				Name: "@",
-				IP:   netip.MustParseAddr("192.0.2.1"),
-			},
-			zone:     "example.com",
-			expected: "@",
-		},
+		{"relative name", libdns.TXT{Name: "sub", Text: "v"}, "example.com", "sub"},
+		{"apex", libdns.TXT{Name: "@", Text: "v"}, "example.com", "@"},
+		{"absolute name is made relative", libdns.TXT{Name: "sub.example.com.", Text: "v"}, "example.com", "sub"},
+		{"zone with trailing dot", libdns.TXT{Name: "sub", Text: "v"}, "example.com.", "sub"},
+		{"empty name becomes apex", libdns.TXT{Name: "", Text: "v"}, "example.com", "@"},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := libdnsRecordToNjalla(tt.record, tt.zone)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := libdnsRecordToNjalla(tc.record, tc.zone)
 			if err != nil {
-				t.Fatalf("Unexpected error: %v", err)
+				t.Fatalf("libdnsRecordToNjalla: %v", err)
 			}
-
-			if result.Name != tt.expected {
-				t.Errorf("Expected name %q, got %q", tt.expected, result.Name)
+			if got.Name != tc.wantName {
+				t.Errorf("name = %q, want %q", got.Name, tc.wantName)
 			}
 		})
 	}
 }
 
-// Create a custom record type that's not supported for testing
-type unsupportedRecord struct {
-	name string
-	ttl  time.Duration
-	typ  string
-	data string
-}
-
-// Implement the libdns.Record interface
-func (u unsupportedRecord) RR() libdns.RR {
-	return libdns.RR{
-		Name: u.name,
-		TTL:  u.ttl,
-		Type: u.typ,
-		Data: u.data,
+// A SRV record built the libdns way carries the service and transport
+// separately; the name Njalla receives must be the RFC 2782 form.
+func TestSRVNameIsFullyQualifiedForNjalla(t *testing.T) {
+	got, err := libdnsRecordToNjalla(libdns.SRV{
+		Name: "voice", Service: "sip", Transport: "tcp",
+		Priority: 10, Weight: 5, Port: 5060, Target: "srv.example.com.",
+	}, "example.com")
+	if err != nil {
+		t.Fatalf("libdnsRecordToNjalla: %v", err)
+	}
+	if got.Name != "_sip._tcp.voice" {
+		t.Errorf("name = %q, want the RFC 2782 ordering", got.Name)
+	}
+	if got.Content != "srv.example.com." {
+		t.Errorf("content = %q, want just the target", got.Content)
+	}
+	// Njalla will not store this name; the conversion stays faithful and the
+	// write-time validation is what reports the limitation.
+	if err := got.validateForWrite(); err == nil {
+		t.Error("expected a subdomain SRV record to be reported as unsupported")
 	}
 }
 
-func TestLibdnsRecordToNjalla_UnsupportedRecord(t *testing.T) {
-	record := unsupportedRecord{
-		name: "test",
-		ttl:  time.Hour,
-		typ:  "UNSUPPORTED",
-		data: "test-data",
+// The scheme decides whether libdns produces an HTTPS or a SVCB record, and
+// the conversion must follow it rather than defaulting to HTTPS.
+func TestServiceBindingSchemeDecidesType(t *testing.T) {
+	params, err := libdns.ParseSvcParams("alpn=h2")
+	if err != nil {
+		t.Fatalf("ParseSvcParams: %v", err)
 	}
 
-	_, err := libdnsRecordToNjalla(record, "example.com")
-	if err == nil {
-		t.Fatal("Expected error for unsupported record type")
-	}
-
-	expectedMsg := "unsupported record type"
-	if !containsString(err.Error(), expectedMsg) {
-		t.Errorf("Expected error to contain %q, got %q", expectedMsg, err.Error())
-	}
-}
-
-// Helper function to check if a string contains a substring
-func containsString(s, substr string) bool {
-	return len(s) >= len(substr) && (s == substr ||
-		(len(s) > len(substr) &&
-			(s[:len(substr)] == substr ||
-				s[len(s)-len(substr):] == substr ||
-				func() bool {
-					for i := 1; i < len(s)-len(substr)+1; i++ {
-						if s[i:i+len(substr)] == substr {
-							return true
-						}
-					}
-					return false
-				}())))
-}
-
-// Test table-driven approach for multiple record conversions
-func TestRecordConversions_TableDriven(t *testing.T) {
-	tests := []struct {
-		name         string
-		njallaRecord njallaRecord
-		expectedType string
-		shouldError  bool
+	cases := []struct {
+		scheme   string
+		wantType string
 	}{
-		{
-			name: "valid A record",
-			njallaRecord: njallaRecord{
-				ID: "1", Type: "A", Name: "test", Content: "192.0.2.1", TTL: 3600,
-			},
-			expectedType: "libdns.Address",
-			shouldError:  false,
-		},
-		{
-			name: "valid AAAA record",
-			njallaRecord: njallaRecord{
-				ID: "2", Type: "AAAA", Name: "test", Content: "2001:db8::1", TTL: 3600,
-			},
-			expectedType: "libdns.Address",
-			shouldError:  false,
-		},
-		{
-			name: "valid CNAME record",
-			njallaRecord: njallaRecord{
-				ID: "3", Type: "CNAME", Name: "www", Content: "example.com", TTL: 1800,
-			},
-			expectedType: "libdns.CNAME",
-			shouldError:  false,
-		},
-		{
-			name: "valid TXT record",
-			njallaRecord: njallaRecord{
-				ID: "4", Type: "TXT", Name: "_dmarc", Content: "v=DMARC1; p=none", TTL: 7200,
-			},
-			expectedType: "libdns.TXT",
-			shouldError:  false,
-		},
-		{
-			name: "valid MX record",
-			njallaRecord: njallaRecord{
-				ID: "5", Type: "MX", Name: "@", Content: "mail.example.com", TTL: 3600, Prio: 10,
-			},
-			expectedType: "libdns.MX",
-			shouldError:  false,
-		},
-		{
-			name: "valid SRV record",
-			njallaRecord: njallaRecord{
-				ID: "6", Type: "SRV", Name: "_sip._tcp", Content: "sip.example.com",
-				TTL: 3600, Prio: 10, Weight: 20, Port: 5060,
-			},
-			expectedType: "libdns.SRV",
-			shouldError:  false,
-		},
-		{
-			name: "generic NS record",
-			njallaRecord: njallaRecord{
-				ID: "7", Type: "NS", Name: "@", Content: "ns1.example.com", TTL: 86400,
-			},
-			expectedType: "libdns.RR",
-			shouldError:  false,
-		},
-		{
-			name: "invalid A record",
-			njallaRecord: njallaRecord{
-				ID: "8", Type: "A", Name: "test", Content: "invalid-ip", TTL: 3600,
-			},
-			expectedType: "",
-			shouldError:  true,
-		},
-		{
-			name: "invalid AAAA record",
-			njallaRecord: njallaRecord{
-				ID: "9", Type: "AAAA", Name: "test", Content: "invalid-ipv6", TTL: 3600,
-			},
-			expectedType: "",
-			shouldError:  true,
-		},
+		{"https", "HTTPS"},
+		{"dns", "SVCB"},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := njallaRecordToLibdns(tt.njallaRecord)
-
-			if tt.shouldError {
-				if err == nil {
-					t.Errorf("Expected error but got none")
-				}
-				return
-			}
-
+	for _, tc := range cases {
+		t.Run(tc.scheme, func(t *testing.T) {
+			got, err := libdnsRecordToNjalla(libdns.ServiceBinding{
+				Name: "example", Scheme: tc.scheme, Priority: 1,
+				Target: "svc.example.com.", Params: params,
+			}, "example.com")
 			if err != nil {
-				t.Errorf("Unexpected error: %v", err)
-				return
+				t.Fatalf("libdnsRecordToNjalla: %v", err)
 			}
-
-			// Check the type of the result
-			var actualType string
-			switch result.(type) {
-			case libdns.Address:
-				actualType = "libdns.Address"
-			case libdns.CNAME:
-				actualType = "libdns.CNAME"
-			case libdns.TXT:
-				actualType = "libdns.TXT"
-			case libdns.MX:
-				actualType = "libdns.MX"
-			case libdns.SRV:
-				actualType = "libdns.SRV"
-			case libdns.RR:
-				actualType = "libdns.RR"
-			default:
-				actualType = "unknown"
+			if got.Type != tc.wantType {
+				t.Errorf("type = %q, want %q", got.Type, tc.wantType)
 			}
-
-			if actualType != tt.expectedType {
-				t.Errorf("Expected type %s, got %s", tt.expectedType, actualType)
+			if got.Value != "alpn=h2" {
+				t.Errorf("value = %q, want the SvcParams", got.Value)
+			}
+			// Conversion stays faithful for both; only writing SVCB is refused.
+			err = got.validateForWrite()
+			if tc.wantType == "SVCB" && err == nil {
+				t.Error("expected SVCB to be reported as unsupported for writes")
+			}
+			if tc.wantType == "HTTPS" && err != nil {
+				t.Errorf("HTTPS must remain writable, got %v", err)
+			}
+			if got.Content != "" {
+				t.Errorf("content = %q, want empty; Njalla keeps params in value", got.Content)
 			}
 		})
 	}
 }
 
-func TestLibdnsRecordToNjalla_RecordWithoutProviderData(t *testing.T) {
-	tests := []struct {
-		name   string
-		record libdns.Record
+// libdns requires that any Record value be accepted, including the opaque RR.
+func TestConcreteParsesOpaqueRR(t *testing.T) {
+	cases := []struct {
+		name string
+		in   libdns.RR
+		want any
 	}{
-		{
-			name: "Address without ProviderData",
-			record: libdns.Address{
-				Name: "test",
-				TTL:  time.Hour,
-				IP:   netip.MustParseAddr("192.0.2.1"),
-				// No ProviderData
-			},
-		},
-		{
-			name: "CNAME without ProviderData",
-			record: libdns.CNAME{
-				Name:   "www",
-				TTL:    30 * time.Minute,
-				Target: "example.com",
-				// No ProviderData
-			},
-		},
-		{
-			name: "TXT without ProviderData",
-			record: libdns.TXT{
-				Name: "_dmarc",
-				TTL:  2 * time.Hour,
-				Text: "v=DMARC1; p=none",
-				// No ProviderData
-			},
-		},
-		{
-			name: "MX without ProviderData",
-			record: libdns.MX{
-				Name:       "@",
-				TTL:        time.Hour,
-				Preference: 10,
-				Target:     "mail.example.com",
-				// No ProviderData
-			},
-		},
-		{
-			name: "SRV without ProviderData",
-			record: libdns.SRV{
-				Name:     "_sip._tcp",
-				TTL:      time.Hour,
-				Priority: 10,
-				Weight:   20,
-				Port:     5060,
-				Target:   "sip.example.com",
-				// No ProviderData
-			},
-		},
+		{"MX", libdns.RR{Name: "@", Type: "MX", Data: "10 mail.example.com."}, libdns.MX{}},
+		{"TXT", libdns.RR{Name: "t", Type: "TXT", Data: "hello"}, libdns.TXT{}},
+		{"CAA", libdns.RR{Name: "@", Type: "CAA", Data: `0 issue "letsencrypt.org"`}, libdns.CAA{}},
+		// Unparseable data must be left alone rather than dropped.
+		{"unknown type", libdns.RR{Name: "@", Type: "Redirect", Data: "https://example.org"}, libdns.RR{}},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := libdnsRecordToNjalla(tt.record, "example.com")
-			if err != nil {
-				t.Fatalf("Unexpected error: %v", err)
-			}
-
-			// ID should be empty when no ProviderData
-			if result.ID != "" {
-				t.Errorf("Expected empty ID, got %s", result.ID)
-			}
-
-			// Other fields should be set correctly
-			if result.Domain != "example.com" {
-				t.Errorf("Expected domain 'example.com', got %s", result.Domain)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := concrete(tc.in)
+			if reflect.TypeOf(got) != reflect.TypeOf(tc.want) {
+				t.Errorf("got %T, want %T", got, tc.want)
 			}
 		})
 	}
 }
 
-func TestLibdnsRecordToNjalla_InvalidProviderData(t *testing.T) {
-	tests := []struct {
-		name         string
-		record       libdns.Record
-		expectedType string
+func TestValidateForWrite(t *testing.T) {
+	cases := []struct {
+		name    string
+		rec     njallaRecord
+		wantErr bool
 	}{
-		{
-			name: "Address with invalid ProviderData type",
-			record: libdns.Address{
-				Name:         "test",
-				TTL:          time.Hour,
-				IP:           netip.MustParseAddr("192.0.2.1"),
-				ProviderData: "invalid-string", // Should be map[string]string
-			},
-			expectedType: "A",
-		},
-		{
-			name: "CNAME with invalid ProviderData type",
-			record: libdns.CNAME{
-				Name:         "www",
-				TTL:          30 * time.Minute,
-				Target:       "example.com",
-				ProviderData: 123, // Should be map[string]string
-			},
-			expectedType: "CNAME",
-		},
-		{
-			name: "TXT with invalid ProviderData type",
-			record: libdns.TXT{
-				Name:         "_dmarc",
-				TTL:          2 * time.Hour,
-				Text:         "v=DMARC1; p=none",
-				ProviderData: []string{"invalid", "slice"}, // Should be map[string]string
-			},
-			expectedType: "TXT",
-		},
+		{"valid TXT", njallaRecord{Type: "TXT", Name: "t", Content: "hello"}, false},
+		{"empty TXT", njallaRecord{Type: "TXT", Name: "t", Content: ""}, true},
+		{"TXT with double quote", njallaRecord{Type: "TXT", Name: "t", Content: `a "b"`}, true},
+		{"TXT with single quote is fine", njallaRecord{Type: "TXT", Name: "t", Content: "it's ok"}, false},
+		{"MX preference 0", njallaRecord{Type: "MX", Name: "@", Content: "m.example.com", Prio: intPtr(0)}, true},
+		{"MX preference missing", njallaRecord{Type: "MX", Name: "@", Content: "m.example.com"}, true},
+		{"MX preference 10", njallaRecord{Type: "MX", Name: "@", Content: "m.example.com", Prio: intPtr(10)}, false},
+		// SRV priority 0 is valid in DNS and accepted by Njalla.
+		{"SRV priority 0", njallaRecord{Type: "SRV", Name: "_sip._tcp", Content: "x.example.com", Prio: intPtr(0)}, false},
+		// Njalla rejects the _scheme label libdns generates for SVCB.
+		{"SVCB", njallaRecord{Type: "SVCB", Name: "_dns.example", Target: "x.example.com.", Prio: intPtr(1)}, true},
+		// HTTPS has no such prefix and is supported.
+		{"HTTPS", njallaRecord{Type: "HTTPS", Name: "@", Target: "x.example.com.", Prio: intPtr(1)}, false},
+		// Njalla only accepts SRV at the zone apex; see validateForWrite.
+		{"SRV at apex", njallaRecord{Type: "SRV", Name: "_sip._tcp", Content: "x.example.com", Prio: intPtr(10)}, false},
+		{"SRV under a subdomain", njallaRecord{Type: "SRV", Name: "_sip._tcp.voice", Content: "x.example.com", Prio: intPtr(10)}, true},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			result, err := libdnsRecordToNjalla(tt.record, "example.com")
-			if err != nil {
-				t.Fatalf("Unexpected error: %v", err)
-			}
-
-			// Should handle invalid ProviderData gracefully
-			if result.ID != "" {
-				t.Errorf("Expected empty ID with invalid ProviderData, got %s", result.ID)
-			}
-
-			if result.Type != tt.expectedType {
-				t.Errorf("Expected type %s, got %s", tt.expectedType, result.Type)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.rec.validateForWrite()
+			if (err != nil) != tc.wantErr {
+				t.Errorf("validateForWrite() error = %v, wantErr %v", err, tc.wantErr)
 			}
 		})
 	}
 }
 
-func TestLibdnsRecordToNjalla_ProviderDataWithoutID(t *testing.T) {
-	record := libdns.Address{
-		Name: "test",
-		TTL:  time.Hour,
-		IP:   netip.MustParseAddr("192.0.2.1"),
-		ProviderData: map[string]string{
-			"other_field": "value",
-			// No "id" key
-		},
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// ID should be empty when not present in ProviderData
-	if result.ID != "" {
-		t.Errorf("Expected empty ID, got %s", result.ID)
-	}
-}
-
-func TestLibdnsRecordToNjalla_EmptyProviderDataMap(t *testing.T) {
-	record := libdns.Address{
-		Name:         "test",
-		TTL:          time.Hour,
-		IP:           netip.MustParseAddr("192.0.2.1"),
-		ProviderData: map[string]string{}, // Empty map
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// ID should be empty with empty map
-	if result.ID != "" {
-		t.Errorf("Expected empty ID, got %s", result.ID)
-	}
-}
-
-func TestLibdnsRecordToNjalla_RRRecordLimitation(t *testing.T) {
-	// Test the limitation that RR records don't support ProviderData
-	record := libdns.RR{
-		Name: "@",
-		TTL:  24 * time.Hour,
-		Type: "NS",
-		Data: "ns1.example.com",
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// RR records can't have IDs due to libdns limitation
-	if result.ID != "" {
-		t.Errorf("Expected empty ID for RR record, got %s", result.ID)
-	}
-
-	if result.Type != "NS" {
-		t.Errorf("Expected type 'NS', got %s", result.Type)
-	}
-
-	if result.Content != "ns1.example.com" {
-		t.Errorf("Expected content 'ns1.example.com', got %s", result.Content)
-	}
-}
-
-func TestLibdnsRecordToNjalla_ZeroTTL(t *testing.T) {
-	record := libdns.Address{
-		Name: "test",
-		TTL:  0, // Zero TTL
-		IP:   netip.MustParseAddr("192.0.2.1"),
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.TTL != 0 {
-		t.Errorf("Expected TTL 0, got %d", result.TTL)
-	}
-}
-
-func TestLibdnsRecordToNjalla_LargeTTL(t *testing.T) {
-	record := libdns.Address{
-		Name: "test",
-		TTL:  24 * 365 * time.Hour, // 1 year
-		IP:   netip.MustParseAddr("192.0.2.1"),
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	expectedTTL := int((24 * 365 * time.Hour).Seconds())
-	if result.TTL != expectedTTL {
-		t.Errorf("Expected TTL %d, got %d", expectedTTL, result.TTL)
-	}
-}
-
-func TestLibdnsRecordToNjalla_IPv6Address(t *testing.T) {
-	record := libdns.Address{
-		Name: "test",
-		TTL:  time.Hour,
-		IP:   netip.MustParseAddr("2001:db8::1"),
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.Type != "AAAA" {
-		t.Errorf("Expected type 'AAAA', got %s", result.Type)
-	}
-
-	if result.Content != "2001:db8::1" {
-		t.Errorf("Expected content '2001:db8::1', got %s", result.Content)
-	}
-}
-
-func TestLibdnsRecordToNjalla_IPv4MappedIPv6(t *testing.T) {
-	// Test IPv4-mapped IPv6 address
-	record := libdns.Address{
-		Name: "test",
-		TTL:  time.Hour,
-		IP:   netip.MustParseAddr("::ffff:192.0.2.1"),
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// Should be treated as AAAA since it's an IPv6 address
-	if result.Type != "AAAA" {
-		t.Errorf("Expected type 'AAAA', got %s", result.Type)
-	}
-
-	if result.Content != "::ffff:192.0.2.1" {
-		t.Errorf("Expected content '::ffff:192.0.2.1', got %s", result.Content)
-	}
-}
-
-func TestLibdnsRecordToNjalla_SRVRecordWithZeroValues(t *testing.T) {
-	record := libdns.SRV{
-		Name:     "_sip._tcp",
-		TTL:      time.Hour,
-		Priority: 0,
-		Weight:   0,
-		Port:     0,
-		Target:   ".",
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.Prio != 0 {
-		t.Errorf("Expected prio 0, got %d", result.Prio)
-	}
-
-	if result.Weight != 0 {
-		t.Errorf("Expected weight 0, got %d", result.Weight)
-	}
-
-	if result.Port != 0 {
-		t.Errorf("Expected port 0, got %d", result.Port)
-	}
-
-	if result.Content != "." {
-		t.Errorf("Expected target '.', got %s", result.Content)
-	}
-}
-
-func TestLibdnsRecordToNjalla_MXRecordWithHighPreference(t *testing.T) {
-	record := libdns.MX{
-		Name:       "@",
-		TTL:        time.Hour,
-		Preference: 65535, // Max uint16 value
-		Target:     "mail.example.com",
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.Prio != 65535 {
-		t.Errorf("Expected prio 65535, got %d", result.Prio)
-	}
-}
-
-// Test complex name scenarios
-func TestLibdnsRecordToNjalla_ComplexNames(t *testing.T) {
-	tests := []struct {
-		name         string
-		recordName   string
-		zone         string
-		expectedName string
+func TestTTLParam(t *testing.T) {
+	cases := []struct {
+		name string
+		in   time.Duration
+		want *int
 	}{
-		{
-			name:         "simple subdomain",
-			recordName:   "test",
-			zone:         "example.com",
-			expectedName: "test",
-		},
-		{
-			name:         "multiple subdomains",
-			recordName:   "a.b.c",
-			zone:         "example.com",
-			expectedName: "a.b.c",
-		},
-		{
-			name:         "root record with @",
-			recordName:   "@",
-			zone:         "example.com",
-			expectedName: "@",
-		},
-		{
-			name:         "empty name",
-			recordName:   "",
-			zone:         "example.com",
-			expectedName: "",
-		},
-		{
-			name:         "wildcard record",
-			recordName:   "*",
-			zone:         "example.com",
-			expectedName: "*",
-		},
-		{
-			name:         "wildcard subdomain",
-			recordName:   "*.sub",
-			zone:         "example.com",
-			expectedName: "*.sub",
-		},
+		{"zero is unset so Njalla applies its default", 0, nil},
+		{"negative is unset", -time.Second, nil},
+		{"sub-second means do not cache", 500 * time.Millisecond, intPtr(0)},
+		{"whole seconds", 2 * time.Minute, intPtr(120)},
+		{"fractional truncates down", 90500 * time.Millisecond, intPtr(90)},
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			record := libdns.Address{
-				Name: tt.recordName,
-				TTL:  time.Hour,
-				IP:   netip.MustParseAddr("192.0.2.1"),
-			}
-
-			result, err := libdnsRecordToNjalla(record, tt.zone)
-			if err != nil {
-				t.Fatalf("Unexpected error: %v", err)
-			}
-
-			if result.Name != tt.expectedName {
-				t.Errorf("Expected name %q, got %q", tt.expectedName, result.Name)
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := ttlParam(tc.in)
+			switch {
+			case tc.want == nil && got != nil:
+				t.Errorf("got %d, want unset", *got)
+			case tc.want != nil && got == nil:
+				t.Errorf("got unset, want %d", *tc.want)
+			case tc.want != nil && *got != *tc.want:
+				t.Errorf("got %d, want %d", *got, *tc.want)
 			}
 		})
 	}
 }
 
-func TestNjallaRecordToLibdns_HTTPSRecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "https-id",
-		Domain:  "example.com",
-		Type:    "HTTPS",
-		Name:    "test",
-		Content: "",                    // Content should be empty for HTTPS records
-		Value:   `alpn=h2,h3 port=443`, // SvcParams go in value field
-		TTL:     3600,
-		Prio:    1,
-		Target:  "target.example.com",
+func TestRecordIDAcceptsPlainString(t *testing.T) {
+	// ProviderData is typed as `any`, so tolerate a bare string as well as the
+	// RecordID this package attaches.
+	rec := libdns.TXT{Name: "t", Text: "v", ProviderData: "1234"}
+	if got := recordID(rec); got != "1234" {
+		t.Errorf("recordID = %q, want 1234", got)
 	}
-
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
+	rec.ProviderData = RecordID("5678")
+	if got := recordID(rec); got != "5678" {
+		t.Errorf("recordID = %q, want 5678", got)
 	}
-
-	svcBinding, ok := result.(libdns.ServiceBinding)
-	if !ok {
-		t.Fatalf("Expected libdns.ServiceBinding, got %T", result)
-	}
-
-	if svcBinding.Name != "test" {
-		t.Errorf("Expected name 'test', got %s", svcBinding.Name)
-	}
-
-	if svcBinding.TTL != time.Hour {
-		t.Errorf("Expected TTL 1h, got %v", svcBinding.TTL)
-	}
-
-	if svcBinding.Priority != 1 {
-		t.Errorf("Expected priority 1, got %d", svcBinding.Priority)
-	}
-
-	if svcBinding.Target != "target.example.com" {
-		t.Errorf("Expected target 'target.example.com', got %s", svcBinding.Target)
-	}
-
-	pd, ok := svcBinding.ProviderData.(map[string]string)
-	if !ok {
-		t.Fatal("Expected ProviderData to be map[string]string")
-	}
-
-	if pd["id"] != "https-id" {
-		t.Errorf("Expected ID 'https-id', got %s", pd["id"])
-	}
-
-	// Check that SvcParams were parsed from value field
-	if svcBinding.Params == nil {
-		t.Fatal("Expected Params to be non-nil")
+	rec.ProviderData = 42
+	if got := recordID(rec); got != "" {
+		t.Errorf("recordID = %q, want empty for an unrecognised type", got)
 	}
 }
 
-func TestNjallaRecordToLibdns_SVCBRecord(t *testing.T) {
-	record := njallaRecord{
-		ID:      "svcb-id",
-		Domain:  "example.com",
-		Type:    "SVCB",
-		Name:    "_443._tcp",
-		Content: "",
-		TTL:     7200,
-		Prio:    0,
-		Target:  ".",
-	}
-
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	svcBinding, ok := result.(libdns.ServiceBinding)
-	if !ok {
-		t.Fatalf("Expected libdns.ServiceBinding, got %T", result)
-	}
-
-	if svcBinding.Name != "_443._tcp" {
-		t.Errorf("Expected name '_443._tcp', got %s", svcBinding.Name)
-	}
-
-	if svcBinding.Priority != 0 {
-		t.Errorf("Expected priority 0, got %d", svcBinding.Priority)
-	}
-
-	if svcBinding.Target != "." {
-		t.Errorf("Expected target '.', got %s", svcBinding.Target)
+func TestAddressTypeFollowsIPFamily(t *testing.T) {
+	for _, tc := range []struct{ ip, want string }{
+		{"192.0.2.1", "A"},
+		{"2001:db8::1", "AAAA"},
+	} {
+		got, err := libdnsRecordToNjalla(
+			libdns.Address{Name: "h", IP: netip.MustParseAddr(tc.ip)}, "example.com")
+		if err != nil {
+			t.Fatalf("libdnsRecordToNjalla: %v", err)
+		}
+		if got.Type != tc.want {
+			t.Errorf("%s: type = %q, want %q", tc.ip, got.Type, tc.want)
+		}
+		if got.Content != tc.ip {
+			t.Errorf("%s: content = %q", tc.ip, got.Content)
+		}
 	}
 }
 
-func TestNjallaRecordToLibdns_HTTPSRecordWithInvalidParams(t *testing.T) {
-	record := njallaRecord{
-		ID:      "https-id",
-		Domain:  "example.com",
-		Type:    "HTTPS",
-		Name:    "test",
-		Content: "",                      // Content should be empty for HTTPS records
-		Value:   "invalid-params-format", // Invalid params in value field
-		TTL:     3600,
-		Prio:    1,
-		Target:  "target.example.com",
+func TestToggleTrailingDot(t *testing.T) {
+	cases := []struct {
+		in    string
+		want  string
+		wantK bool
+	}{
+		{"example.com.", "example.com", true},
+		{"example.com", "example.com.", true},
+		{"", "", false},
+		{".", "", false},
+		// Not hostname-shaped: no meaningful alternative spelling.
+		{"hello world", "", false},
+		{"single", "", false},
 	}
 
-	result, err := njallaRecordToLibdns(record)
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	svcBinding, ok := result.(libdns.ServiceBinding)
-	if !ok {
-		t.Fatalf("Expected libdns.ServiceBinding, got %T", result)
-	}
-
-	// Should have parsed the "invalid-params-format" as a key (not an error)
-	if svcBinding.Params == nil {
-		t.Fatal("Expected Params to be non-nil")
-	}
-
-	// The "invalid-params-format" should be parsed as a key with empty value
-	if _, exists := svcBinding.Params["invalid-params-format"]; !exists {
-		t.Errorf("Expected 'invalid-params-format' to be parsed as a key, got %v", svcBinding.Params)
-	}
-}
-
-func TestLibdnsRecordToNjalla_ServiceBindingRecord(t *testing.T) {
-	// Create SvcParams
-	params := make(libdns.SvcParams)
-	params["alpn"] = []string{"h2", "h3"}
-	params["port"] = []string{"443"}
-
-	record := libdns.ServiceBinding{
-		Name:     "test",
-		TTL:      2 * time.Hour,
-		Priority: 1,
-		Target:   "target.example.com",
-		Params:   params,
-		ProviderData: map[string]string{
-			"id": "service-id",
-		},
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.ID != "service-id" {
-		t.Errorf("Expected ID 'service-id', got %s", result.ID)
-	}
-
-	if result.Type != "HTTPS" {
-		t.Errorf("Expected type 'HTTPS', got %s", result.Type)
-	}
-
-	if result.Name != "test" {
-		t.Errorf("Expected name 'test', got %s", result.Name)
-	}
-
-	if result.Target != "target.example.com" {
-		t.Errorf("Expected target 'target.example.com', got %s", result.Target)
-	}
-
-	if result.Prio != 1 {
-		t.Errorf("Expected prio 1, got %d", result.Prio)
-	}
-
-	if result.TTL != 7200 {
-		t.Errorf("Expected TTL 7200, got %d", result.TTL)
-	}
-
-	// Check that SvcParams were serialized to value field (not content)
-	if result.Value == "" {
-		t.Error("Expected Value to contain serialized SvcParams")
-	}
-
-	// Content should be empty for HTTPS records
-	if result.Content != "" {
-		t.Errorf("Expected empty Content for HTTPS records, got %s", result.Content)
-	}
-}
-
-func TestLibdnsRecordToNjalla_ServiceBindingWithoutParams(t *testing.T) {
-	record := libdns.ServiceBinding{
-		Name:     "test",
-		TTL:      time.Hour,
-		Priority: 0,
-		Target:   ".",
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	if result.Type != "HTTPS" {
-		t.Errorf("Expected type 'HTTPS', got %s", result.Type)
-	}
-
-	if result.Prio != 0 {
-		t.Errorf("Expected priority 0, got %d", result.Prio)
-	}
-
-	if result.Target != "." {
-		t.Errorf("Expected target '.', got %s", result.Target)
-	}
-
-	// Both value and content should be empty when no params
-	if result.Value != "" {
-		t.Errorf("Expected empty value when no params, got %s", result.Value)
-	}
-
-	if result.Content != "" {
-		t.Errorf("Expected empty content when no params, got %s", result.Content)
-	}
-}
-
-func TestLibdnsRecordToNjalla_ServiceBindingWithFallbackContent(t *testing.T) {
-	// Create params with _content fallback
-	params := make(libdns.SvcParams)
-	params["_content"] = []string{"original-unparseable-content"}
-	params["alpn"] = []string{"h2"} // This should be ignored in favor of _content
-
-	record := libdns.ServiceBinding{
-		Name:     "test",
-		TTL:      time.Hour,
-		Priority: 1,
-		Target:   "target.example.com",
-		Params:   params,
-	}
-
-	result, err := libdnsRecordToNjalla(record, "example.com")
-	if err != nil {
-		t.Fatalf("Unexpected error: %v", err)
-	}
-
-	// Should use the _content fallback value in the value field
-	if result.Value != "original-unparseable-content" {
-		t.Errorf("Expected value 'original-unparseable-content', got %s", result.Value)
-	}
-
-	// Content should still be empty for HTTPS records
-	if result.Content != "" {
-		t.Errorf("Expected empty content for HTTPS records, got %s", result.Content)
+	for _, tc := range cases {
+		got, ok := toggleTrailingDot(tc.in)
+		if ok != tc.wantK || got != tc.want {
+			t.Errorf("toggleTrailingDot(%q) = (%q, %v), want (%q, %v)",
+				tc.in, got, ok, tc.want, tc.wantK)
+		}
 	}
 }
